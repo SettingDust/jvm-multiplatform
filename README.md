@@ -1,6 +1,16 @@
 # jvm-multiplatform
 ### A collection of multiplatform utilities for the JVM
 
+## SettingDust fork
+
+This fork validates inheritance signatures when generating classpath API stubs. It also adapts the Kotlin class-extension and actual-stub compiler plugins to Kotlin 2.4.10, including preservation of actual matching.
+
+To resolve fork releases, add the following entry to `pluginManagement.repositories` in `settings.gradle.kts` for plugins, or to your dependency repositories for library artifacts. Keep your existing repositories for other dependencies.
+
+```kotlin
+maven("https://settingdust-maven.web.app/maven/")
+```
+
 These utilities use static linkage for handling common code, rather than dynamic linking (JARs in the classpath) which is what's usually used in the JVM Ecosystem
 
 ## Virtual SourceSets
