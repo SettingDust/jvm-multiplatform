@@ -23,7 +23,7 @@ java {
 }
 
 kotlin {
-    jvmToolchain(8)
+    jvmToolchain(11)
 }
 
 tasks.test {
@@ -39,6 +39,8 @@ repositories {
 }
 
 dependencies {
+    implementation("com.dynatrace.hash4j:hash4j:0.31.0")
+    implementation("org.apache.commons:commons-compress:1.28.0")
     implementation(group = "org.ow2.asm", name = "asm-tree", version = "9.7.1")
     // implementation(group = "org.jetbrains.kotlin", name = "kotlin-metadata-jvm", version = "2.1.0")
 
@@ -47,7 +49,7 @@ dependencies {
 }
 
 tasks.test {
-    // TestKit runs Gradle itself on the current JDK; production bytecode still targets Java 8.
+    // TestKit runs Gradle itself on the current JDK; the plugin targets Java 11.
     javaLauncher.set(javaToolchains.launcherFor {
         languageVersion.set(JavaLanguageVersion.of(JavaVersion.current().majorVersion))
     })
