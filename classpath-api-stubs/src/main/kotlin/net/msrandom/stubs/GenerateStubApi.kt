@@ -46,6 +46,9 @@ abstract class GenerateStubApi : DefaultTask() {
     abstract val outputDirectory: DirectoryProperty
         @OutputDirectory get
 
+    @get:org.gradle.api.tasks.Internal
+    abstract val classCache: DirectoryProperty
+
     @get:Inject
     abstract val workerExecutor: WorkerExecutor
 
@@ -53,6 +56,7 @@ abstract class GenerateStubApi : DefaultTask() {
         preserveMethodBodies.convention(false)
         apiFileName.convention("api-stub.jar")
         outputDirectory.convention(project.layout.dir(project.provider { temporaryDir }))
+        classCache.convention(project.layout.dir(project.provider { project.gradle.gradleUserHomeDir.resolve("caches/classpath-api-stubs/classes-v1") }))
     }
 
     @TaskAction
@@ -78,6 +82,7 @@ abstract class GenerateStubApi : DefaultTask() {
             moduleIds.set(artifacts.map { it.moduleId.orNull?.toString() ?: "" })
             moduleVersions.set(artifacts.map { it.moduleVersion.orNull ?: "" })
             excludes.set(this@GenerateStubApi.excludes.get())
+            classCache.set(this@GenerateStubApi.classCache.get().asFile.absolutePath)
             outputDirectory.set(
                 this@GenerateStubApi
                     .outputDirectory.asFile
@@ -99,6 +104,7 @@ abstract class GenerateStubApi : DefaultTask() {
             val moduleVersions: ListProperty<String>
             val excludes: ListProperty<String>
             val outputDirectory: Property<String>
+            val classCache: Property<String>
             val apiFileName: Property<String>
             val preserveMethodBodies: Property<Boolean>
         }
@@ -132,6 +138,7 @@ abstract class GenerateStubApi : DefaultTask() {
                         parameters.excludes.get(),
                         directory.resolve(parameters.apiFileName.get()),
                         parameters.preserveMethodBodies.get(),
+                        File(parameters.classCache.get()).toPath(),
                     )
                 for (artifact in extras) {
                     val target = directory.resolve(artifact.componentId!!.replace(':', '_'))

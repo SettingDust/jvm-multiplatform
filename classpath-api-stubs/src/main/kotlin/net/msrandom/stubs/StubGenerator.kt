@@ -29,18 +29,14 @@ object StubGenerator {
         val moduleVersion: String?,
     )
 
-    private fun createFileIntersection(
+    private fun createIntersection(
         streams: List<Pair<ClasspathLoader, ClassNode>>,
-        output: Path,
         preserveMethodBodies: Boolean,
-    ) {
-        output.parent?.createDirectories()
-
+    ): ByteArray {
         val node = intersectClassNodes(streams.map { it.second }, streams.map { it.first }, preserveMethodBodies)
-
         val writer = ClassWriter(0)
         node.accept(writer)
-        output.writeBytes(writer.toByteArray())
+        return writer.toByteArray()
     }
 
     internal fun generateStub(
@@ -48,7 +44,10 @@ object StubGenerator {
         extraExcludes: List<String>,
         output: Path,
         preserveMethodBodies: Boolean = false,
+        cacheDirectory: Path? = null,
     ): List<ArtifactSpec> {
+        val cache = cacheDirectory?.let(::ClassResultCache)
+        val headerCache = cacheDirectory?.resolve("headers")?.let(::ClassResultCache)
         val exclude =
             listOf(
                 "org.jetbrains",
@@ -113,12 +112,30 @@ object StubGenerator {
                             target.outputStream().use { stream.copyTo(it) }
                         }
                     } else {
-                        val streams = loaders.mapIndexed { index, loader -> loader to loader.entry(resources[index]!!, preserveMethodBodies) }
-                        createFileIntersection(streams, target, preserveMethodBodies)
+                        fun intersect() = createIntersection(loaders.mapIndexed { index, loader ->
+                            loader to loader.entry(resources[index]!!, preserveMethodBodies)
+                        }, preserveMethodBodies)
+                        val bytes = if (cache == null) intersect() else {
+                            val fingerprints = java.io.ByteArrayOutputStream()
+                            val headers = loaders.mapIndexed { index, loader ->
+                                val url = resources[index]!!
+                                val hash = loader.fingerprint(url)
+                                fingerprints.write(hash)
+                                val parent = requireNotNull(headerCache).getOrCompute(byteArrayOf(), hash) {
+                                    loader.resourceStream(url).use { ClassReader(it).superName.orEmpty().toByteArray() }
+                                }
+                                ClassNode().apply { superName = parent.toString(Charsets.UTF_8).ifEmpty { null } }
+                            }
+                            val parent = CommonSuperClassFinder.findCommonSuper(headers, loaders)
+                            cache.getOrCompute("$preserveMethodBodies/$parent".toByteArray(), fingerprints.toByteArray(), ::intersect)
+                        }
+                        target.parent?.createDirectories()
+                        target.writeBytes(bytes)
                     }
                 }
             }
 
+            cache?.let { org.gradle.api.logging.Logging.getLogger(StubGenerator::class.java).lifecycle("Stub class cache hits {}", it.summary()) }
             return loaders.map { it.intersectionExcluded }.reduce { a, b ->
                 val artifactsA = a.groupBy { it.moduleId }
                 val artifactsB = b.groupBy { it.moduleId }
@@ -147,6 +164,26 @@ object StubGenerator {
         private val jars = mutableMapOf<File, JarFile>()
         private val headers = mutableMapOf<String, Header?>()
 
+        private val rawArchives = mutableMapOf<File, RawJarHashes>()
+
+        fun fingerprint(url: URL): ByteArray {
+            val connection = url.openConnection().apply { useCaches = false }
+            if (connection is JarURLConnection && connection.jarFileURL.protocol == "file") {
+                val file = File(connection.jarFileURL.toURI())
+                return rawArchives.getOrPut(file) { RawJarHashes(file.toPath()) }.fingerprint(connection.entryName)
+            }
+            val hash = com.dynatrace.hash4j.hashing.Hashing.xxh3_128().hashStream()
+            connection.getInputStream().use { stream ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var count = stream.read(buffer)
+                while (count >= 0) {
+                    hash.putBytes(buffer, 0, count)
+                    count = stream.read(buffer)
+                }
+            }
+            return hash.get().toByteArray()
+        }
+
         fun jar(file: File) = jars.getOrPut(file) { JarFile(file) }
 
         fun resourceStream(url: URL): java.io.InputStream {
@@ -162,7 +199,9 @@ object StubGenerator {
         fun entry(name: String): ClassNode? = loader.getResource(name)?.let { entry(it, true) }
 
         fun entry(url: URL, preserveMethodBodies: Boolean): ClassNode =
-            resourceStream(url).use { stream ->
+            resourceStream(url).use { parse(ClassReader(it), preserveMethodBodies) }
+
+        fun parse(reader: ClassReader, preserveMethodBodies: Boolean): ClassNode =
                 object : ClassNode(Opcodes.ASM9) {
                     override fun visitMethod(
                         access: Int,
@@ -171,8 +210,7 @@ object StubGenerator {
                         signature: String?,
                         exceptions: Array<out String>?,
                     ): CodeMethodNode = CodeMethodNode(access, name, descriptor, signature, exceptions).also(methods::add)
-                }.also { node -> ClassReader(stream).accept(node, if (preserveMethodBodies) 0 else ClassReader.SKIP_CODE) }
-            }
+                }.also { node -> reader.accept(node, if (preserveMethodBodies) 0 else ClassReader.SKIP_CODE) }
 
         data class Header(
             val superName: String?,
@@ -189,6 +227,7 @@ object StubGenerator {
 
         override fun close() {
             try {
+                rawArchives.values.forEach { it.close() }
                 jars.values.forEach { it.close() }
             } finally {
                 loader.close()
