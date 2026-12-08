@@ -48,15 +48,7 @@ jobs:
           --allow-env=GITHUB_TOKEN,GITHUB_REF,GITHUB_SHA,GITHUB_REPOSITORY
           .github/scripts/publish_maven.ts
 
-      - uses: actions/create-github-app-token@v2
-        id: hub-token
-        with:
-          app-id: ${{ vars.HUB_APP_ID }}
-          private-key: ${{ secrets.HUB_APP_PRIVATE_KEY }}
-          owner: SettingDust
-          repositories: static-maven-hub
-          permission-actions: write
       - name: Request Static Maven Hub sync
         uses: SettingDust/static-maven-hub/request-sync@main
         with:
-          token: ${{ steps.hub-token.outputs.token }}
+          token: ${{ secrets.HUB_SYNC_TOKEN }}
