@@ -159,6 +159,7 @@ object ClassNodeIntersector {
     internal fun intersectClassNodes(
         nodes: List<ClassNode>,
         classpaths: List<ClasspathLoader>,
+        preserveMethodBodies: Boolean = false,
     ): ClassNode {
         require(nodes.size == classpaths.size && nodes.isNotEmpty())
         val first = nodes.first()
@@ -228,11 +229,11 @@ object ClassNodeIntersector {
                 }
             }
 
+        val methodIndexes = nodes.drop(1).map { current -> current.methods.associateBy { it.name to it.desc } }
         node.methods =
             first.methods.mapNotNull { method ->
-                val methods = nodes.map { current -> current.methods.firstOrNull { it.name == method.name && it.desc == method.desc } }
-                if (methods.any { it == null }) return@mapNotNull null
-                val present = methods.map { it!! }
+                val key = method.name to method.desc
+                val present = listOf(method) + methodIndexes.map { it[key] ?: return@mapNotNull null }
                 MethodNode(
                     present.fold(method.access) { access, other -> AccessIntersector.intersect(access, other.access) },
                     method.name,
@@ -255,6 +256,9 @@ object ClassNodeIntersector {
                     it.invisibleAnnotations = intersectAnnotations(present.map { current -> current.invisibleAnnotations })
                     applyParameterMetadata(it, present)
                     it.annotationDefault = method.annotationDefault
+                    if (preserveMethodBodies && present.size > 1) {
+                        MethodBodies.preserve(it, present.map { original -> original as CodeMethodNode })
+                    }
                 }
             }
         return node

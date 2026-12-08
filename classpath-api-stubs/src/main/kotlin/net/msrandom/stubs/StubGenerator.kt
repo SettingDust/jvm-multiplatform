@@ -2,7 +2,8 @@ package net.msrandom.stubs
 
 import net.msrandom.stubs.ClassNodeIntersector.intersectClassNodes
 import org.objectweb.asm.ClassReader
-import org.objectweb.asm.ClassVisitor
+import java.net.JarURLConnection
+import java.net.URL
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.tree.ClassNode
@@ -13,7 +14,6 @@ import java.nio.file.FileSystems
 import java.nio.file.Path
 import java.util.jar.JarFile
 import java.util.jar.Manifest
-import java.util.zip.ZipInputStream
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createDirectory
 import kotlin.io.path.deleteIfExists
@@ -36,30 +36,12 @@ object StubGenerator {
     ) {
         output.parent?.createDirectories()
 
-        val node = intersectClassNodes(streams.map { it.second }, streams.map { it.first })
-
-        if (preserveMethodBodies && streams.size > 1) {
-            for (method in node.methods) {
-                val originals =
-                    streams.map { (_, original) ->
-                        original.methods.first { it.name == method.name && it.desc == method.desc } as CodeMethodNode
-                    }
-                MethodBodies.preserve(method, originals)
-            }
-        }
+        val node = intersectClassNodes(streams.map { it.second }, streams.map { it.first }, preserveMethodBodies)
 
         val writer = ClassWriter(0)
         node.accept(writer)
         output.writeBytes(writer.toByteArray())
     }
-
-    private fun getClassEntries(stream: ZipInputStream) =
-        sequence {
-            while (true) {
-                val entry = stream.nextEntry ?: break
-                if (entry.name.endsWith(".class")) yield(entry.name)
-            }
-        }
 
     internal fun generateStub(
         classpaths: Iterable<List<ArtifactSpec>>,
@@ -110,27 +92,28 @@ object StubGenerator {
             }
 
             val first = loaders.first()
-            val rest = loaders.subList(1, loaders.size)
             val entries =
                 first.intersectionIncluded.asSequence().flatMap { file ->
-                    ZipInputStream(file.inputStream()).use { getClassEntries(it).toList() }.asSequence()
+                    first.jar(file).entries().asSequence().map { it.name }.filter { it.endsWith(".class") }
                 }
-            val filteredEntries = entries.filter { entry -> rest.all { it.loader.getResource(entry) != null } }
+
 
             output.deleteIfExists()
             FileSystems.newFileSystem(URI.create("jar:${output.toUri()}"), mapOf("create" to true.toString())).use { fileSystem ->
                 val manifestPath = fileSystem.getPath(JarFile.MANIFEST_NAME)
                 manifestPath.parent.createDirectory()
                 manifestPath.outputStream().use(Manifest()::write)
-                for (entry in filteredEntries) {
+                for (entry in entries.distinct()) {
+                    val resources = loaders.map { it.loader.getResource(entry) }
+                    if (resources.any { it == null }) continue
                     val target = fileSystem.getPath(entry)
                     if (loaders.size == 1) {
                         target.parent?.createDirectories()
-                        first.resourceStream(entry)!!.use { stream ->
+                        first.resourceStream(resources.first()!!).use { stream ->
                             target.outputStream().use { stream.copyTo(it) }
                         }
                     } else {
-                        val streams = loaders.map { it to it.entry(entry)!! }
+                        val streams = loaders.mapIndexed { index, loader -> loader to loader.entry(resources[index]!!, preserveMethodBodies) }
                         createFileIntersection(streams, target, preserveMethodBodies)
                     }
                 }
@@ -161,16 +144,25 @@ object StubGenerator {
                     .toTypedArray(),
             )
 
-        // Each worker owns its stream; closing another loader must not close a shared cached JAR.
-        fun resourceStream(name: String) =
-            loader
-                .getResource(name)
-                ?.openConnection()
-                ?.also { it.useCaches = false }
-                ?.getInputStream()
+        private val jars = mutableMapOf<File, JarFile>()
+        private val headers = mutableMapOf<String, Header?>()
 
-        fun entry(name: String): ClassNode? =
-            resourceStream(name)?.use { stream ->
+        fun jar(file: File) = jars.getOrPut(file) { JarFile(file) }
+
+        fun resourceStream(url: URL): java.io.InputStream {
+            val connection = url.openConnection().apply { useCaches = false }
+            if (connection is JarURLConnection && connection.jarFileURL.protocol == "file") {
+                val archive = jar(File(connection.jarFileURL.toURI()))
+                val entry = archive.getJarEntry(connection.entryName)
+                if (entry != null) return archive.getInputStream(entry)
+            }
+            return connection.getInputStream()
+        }
+
+        fun entry(name: String): ClassNode? = loader.getResource(name)?.let { entry(it, true) }
+
+        fun entry(url: URL, preserveMethodBodies: Boolean): ClassNode =
+            resourceStream(url).use { stream ->
                 object : ClassNode(Opcodes.ASM9) {
                     override fun visitMethod(
                         access: Int,
@@ -179,34 +171,28 @@ object StubGenerator {
                         signature: String?,
                         exceptions: Array<out String>?,
                     ): CodeMethodNode = CodeMethodNode(access, name, descriptor, signature, exceptions).also(methods::add)
-                }.also { node -> ClassReader(stream).accept(node, 0) }
+                }.also { node -> ClassReader(stream).accept(node, if (preserveMethodBodies) 0 else ClassReader.SKIP_CODE) }
             }
 
         data class Header(
             val superName: String?,
         )
 
-        fun header(name: String): Header? =
-            resourceStream(name)?.use { stream ->
-                var superName: String? = null
-                ClassReader(stream).accept(
-                    object : ClassVisitor(Opcodes.ASM9) {
-                        override fun visit(
-                            version: Int,
-                            access: Int,
-                            name: String,
-                            signature: String?,
-                            superNameValue: String?,
-                            interfaces: Array<out String>?,
-                        ) {
-                            superName = superNameValue
-                        }
-                    },
-                    ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES,
-                )
-                Header(superName)
+        fun header(name: String): Header? {
+            if (name in headers) return headers[name]
+            val header = loader.getResource(name)?.let { url ->
+                resourceStream(url).use { Header(ClassReader(it).superName) }
             }
+            headers[name] = header
+            return header
+        }
 
-        override fun close() = loader.close()
+        override fun close() {
+            try {
+                jars.values.forEach { it.close() }
+            } finally {
+                loader.close()
+            }
+        }
     }
 }
