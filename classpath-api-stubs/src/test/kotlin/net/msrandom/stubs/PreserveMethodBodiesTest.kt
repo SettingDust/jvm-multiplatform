@@ -149,7 +149,7 @@ class PreserveMethodBodiesTest {
             registerStub('toggle', ['a', 'b'], providers.gradleProperty('preserve').map { it.toBoolean() }.getOrElse(false))
             tasks.register('excluded', GenerateStubApi) {
                 classpaths.set([[artifact('a', false), artifact('extra', true)]])
-                excludes.set([])
+                excludes.set(['org.jetbrains:extra:'])
                 outputDirectory.set(layout.projectDirectory.dir('out/excluded'))
             }
             """.trimIndent(),

@@ -63,6 +63,8 @@ class WorkerExecutionTest {
             def artifact = { name, excluded ->
                 def a = objects.newInstance(GenerateStubApi.ResolvedArtifact)
                 a.file.set(layout.projectDirectory.file(name + '.jar'))
+                a.componentId.set('com.google:fixture:1')
+                a.type.set(GenerateStubApi.ResolvedArtifact.Type.Module)
                 if (excluded) {
                     a.componentId.set('org.jetbrains:extra:1')
                     a.type.set(GenerateStubApi.ResolvedArtifact.Type.Module)
@@ -92,7 +94,7 @@ class WorkerExecutionTest {
             }
             tasks.register('excluded', GenerateStubApi) {
                 classpaths.set([[artifact('a',false),artifact('b',true)], [artifact('c',false),artifact('d',true)]])
-                excludes.set([])
+                excludes.set(['org.jetbrains:extra:'])
                 outputDirectory.set(layout.projectDirectory.dir('out/excluded'))
             }
             """.trimIndent(),

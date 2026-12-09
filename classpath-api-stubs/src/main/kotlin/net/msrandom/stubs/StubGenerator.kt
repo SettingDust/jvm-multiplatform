@@ -48,36 +48,6 @@ object StubGenerator {
     ): List<ArtifactSpec> {
         val cache = cacheDirectory?.let(::ClassResultCache)
         val headerCache = cacheDirectory?.resolve("headers")?.let(::ClassResultCache)
-        val exclude =
-            listOf(
-                "org.jetbrains",
-                "org.apache",
-                "org.codehaus",
-                "org.ow2",
-                "org.lwjgl",
-                "com.google",
-                "net.java",
-                "ca.weblite",
-                "com.ibm",
-                "org.scala-lang",
-                "org.clojure",
-                "io.netty",
-                "org.slf4j",
-                "org.lz4",
-                "org.joml",
-                "net.sf",
-                "it.unimi",
-                "commons-",
-                "com.github",
-                "org.antlr",
-                "org.openjdk",
-                "net.minecrell",
-                "org.jline",
-                "net.jodah",
-                "org.checkerframework",
-                "org.spongepowered",
-                "net.fabricmc:sponge",
-            ) + extraExcludes
 
         val loaders = mutableListOf<ClasspathLoader>()
         try {
@@ -85,7 +55,7 @@ object StubGenerator {
                 val (excluded, included) =
                     artifacts.partition {
                         val id = it.componentId ?: return@partition false
-                        it.type == GenerateStubApi.ResolvedArtifact.Type.Module && exclude.any(id::startsWith)
+                        it.type == GenerateStubApi.ResolvedArtifact.Type.Module && extraExcludes.any(id::startsWith)
                     }
                 loaders += ClasspathLoader(included.map(ArtifactSpec::file), excluded)
             }
