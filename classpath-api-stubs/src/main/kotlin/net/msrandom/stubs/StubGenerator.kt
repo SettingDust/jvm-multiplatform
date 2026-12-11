@@ -11,6 +11,8 @@ import java.io.File
 import java.net.URI
 import java.net.URLClassLoader
 import java.nio.file.FileSystems
+import java.nio.file.FileVisitOption
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.JarFile
 import java.util.jar.Manifest
@@ -20,6 +22,16 @@ import kotlin.io.path.deleteIfExists
 import kotlin.io.path.outputStream
 import kotlin.io.path.writeBytes
 
+internal fun directoryClassEntries(directory: File): List<String> {
+    val root = directory.toPath()
+    return Files.walk(root, FileVisitOption.FOLLOW_LINKS).use { paths ->
+        paths.iterator().asSequence()
+            .filter { it.fileName.toString().endsWith(".class") && Files.isRegularFile(it) }
+            .map { root.relativize(it).toFile().invariantSeparatorsPath }
+            .sorted().toList()
+    }
+}
+
 object StubGenerator {
     internal data class ArtifactSpec(
         val file: File,
@@ -27,7 +39,10 @@ object StubGenerator {
         val type: GenerateStubApi.ResolvedArtifact.Type?,
         val moduleId: String?,
         val moduleVersion: String?,
-    )
+    ) : java.io.Serializable {
+        fun isExcluded(excludes: List<String>): Boolean =
+            componentId != null && type == GenerateStubApi.ResolvedArtifact.Type.Module && excludes.any(componentId::startsWith)
+    }
 
     private fun createIntersection(
         streams: List<Pair<ClasspathLoader, ClassNode>>,
@@ -44,23 +59,29 @@ object StubGenerator {
         extraExcludes: List<String>,
         output: Path,
         preserveMethodBodies: Boolean = false,
+    ) = generateStub(classpaths, extraExcludes, output, preserveMethodBodies, emptyList())
+
+    internal fun generateStub(
+        classpaths: Iterable<List<ArtifactSpec>>,
+        extraExcludes: List<String>,
+        output: Path,
+        preserveMethodBodies: Boolean,
+        reusedFiles: List<File>,
     ) {
         val loaders = mutableListOf<ClasspathLoader>()
         try {
             for (artifacts in classpaths) {
-                val (excluded, included) =
-                    artifacts.partition {
-                        val id = it.componentId ?: return@partition false
-                        it.type == GenerateStubApi.ResolvedArtifact.Type.Module && extraExcludes.any(id::startsWith)
-                    }
+                val (excluded, included) = artifacts.partition { it.isExcluded(extraExcludes) }
                 loaders += ClasspathLoader(included.map(ArtifactSpec::file), excluded)
             }
 
             val first = loaders.first()
-            val entries =
-                first.intersectionIncluded.asSequence().flatMap { file ->
-                    first.jar(file).entries().asSequence().map { it.name }.filter { it.endsWith(".class") }
-                }
+            // Keep every archive in the loaders for superclass and member resolution. Only
+            // remove class names from emission; later, shadowed jars may list them as well.
+            val reusedClasses = reusedFiles.flatMapTo(mutableSetOf()) { file ->
+                first.classEntries(file).asIterable()
+            }
+            val entries = first.intersectionIncluded.asSequence().flatMap(first::classEntries)
 
             output.deleteIfExists()
             FileSystems.newFileSystem(URI.create("jar:${output.toUri()}"), mapOf("create" to true.toString())).use { fileSystem ->
@@ -68,6 +89,7 @@ object StubGenerator {
                 manifestPath.parent.createDirectory()
                 manifestPath.outputStream().use(Manifest()::write)
                 for (entry in entries.distinct()) {
+                    if (entry in reusedClasses) continue
                     val resources = loaders.map { it.loader.getResource(entry) }
                     if (resources.any { it == null }) continue
                     val target = fileSystem.getPath(entry)
@@ -105,6 +127,10 @@ object StubGenerator {
         private val headers = mutableMapOf<String, Header?>()
 
         fun jar(file: File) = jars.getOrPut(file) { JarFile(file) }
+
+        fun classEntries(file: File): Sequence<String> =
+            if (file.isDirectory) directoryClassEntries(file).asSequence()
+            else jar(file).entries().asSequence().map { it.name }.filter { it.endsWith(".class") }
 
         fun resourceStream(url: URL): java.io.InputStream {
             val connection = url.openConnection().apply { useCaches = false }

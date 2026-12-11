@@ -6,6 +6,14 @@ Status: Implementation contract for this bounded change. The rules below are the
 
 This Spec owns classpath API intersection metadata, inheritance evidence, and task execution in `classpath-api-stubs`. Inputs are ordered classpaths of included and excluded artifacts; the task emits only the API jar; excluded artifacts remain available for class lookup and are not copied. Only common, demonstrable API relationships may be emitted. No runtime-equivalence guarantee is implied. The existing [preserve-method-bodies Spec](preserve-method-bodies.md) remains authoritative for Code, default-off behavior, single-input passthrough, all-input body comparison, and byte-sensitive task inputs. If a change to reduction or output threatens that contract, its Code behavior must remain unchanged after integration. No PRD or ADR for these improvements was found in this module.
 
+## Common compile classpath
+
+When `reuseIdenticalArtifacts` is enabled, consume `commonClasspath` on the existing shared source set compile classpath. This collection references original files; it must not resolve the module coordinates again or copy the JARs. With reuse disabled, the standalone stub contains the complete intersection.
+
+Only reuse JARs with identical contents across all inputs and with no earlier provider of any contained class. Class directories can shadow a JAR. Keep all input archives and directories available to inheritance lookup; omit reused classes only from stub emission. Excluded and multi-release archives are not reuse candidates.
+
+Verify the resolved Gradle file collection, including producer dependencies, rather than compiling the shared source set or launching IDEA. The collection must not contain duplicate definitions or target-only API after inputs change.
+
 ## Inheritance and generic signatures
 
 - For two or more inputs, the emitted superclass must be a demonstrably common ancestor of every contributing class under its own input classpath, not just an ancestor of a pairwise intermediate node. Use complete internal class/interface names as identities. Pairwise reduction order must not manufacture a common ancestor; two- and three-input permutations must make the same retain/fallback decisions. If parent class bytes are absent, `java/lang/Object` is an allowed conservative fallback, not proof of a more specific ancestor. A corrupt class, I/O error, or detected inheritance cycle must fail generation rather than silently become Object. Resource ownership must cover these failures.

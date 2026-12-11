@@ -6,12 +6,17 @@ import org.gradle.api.artifacts.component.ComponentIdentifier
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
@@ -41,6 +46,16 @@ abstract class GenerateStubApi : DefaultTask() {
     abstract val preserveMethodBodies: Property<Boolean>
         @Input get
 
+    /** When enabled, consume [commonClasspath] rather than just the generated stub. */
+    abstract val reuseIdenticalArtifacts: Property<Boolean>
+        @Input get
+
+    private val reusedFiles: Provider<List<File>>
+
+    /** Original common archives and the remaining stub, including its producer dependency. */
+    @get:Internal
+    val commonClasspath: FileCollection
+
     abstract val outputDirectory: DirectoryProperty
         @OutputDirectory get
 
@@ -49,8 +64,26 @@ abstract class GenerateStubApi : DefaultTask() {
 
     init {
         preserveMethodBodies.convention(false)
+        reuseIdenticalArtifacts.convention(false)
         apiFileName.convention("api-stub.jar")
         outputDirectory.convention(project.layout.dir(project.provider { temporaryDir }))
+
+        val plan = project.providers.of(OriginalArchives::class.java) {
+            parameters.groups.set(classpaths.map { groups -> groups.map { group -> group.map { it.toSpec() } } })
+            parameters.excludes.set(excludes)
+        }
+        val noFiles = project.providers.provider { emptyList<File>() }
+        reusedFiles = reuseIdenticalArtifacts.flatMap { if (it) plan else noFiles }
+        // Parent-first visibility can differ between Gradle runtimes. Include the actual
+        // selection in the cache key without tying it to absolute artifact paths.
+        inputs.property("reusedArtifactIndices", reusedFiles.zip(classpaths) { reused, groups ->
+            val selected = reused.toHashSet()
+            groups.firstOrNull().orEmpty().mapIndexedNotNull { index, artifact ->
+                index.takeIf { artifact.file.asFile.get() in selected }
+            }
+        })
+        val stub = outputDirectory.locationOnly.zip(apiFileName) { dir, name -> dir.file(name) }
+        commonClasspath = project.objects.fileCollection().from(reusedFiles, stub).builtBy(this)
     }
 
     @TaskAction
@@ -62,6 +95,10 @@ abstract class GenerateStubApi : DefaultTask() {
             .deleteRecursively()
 
         val artifacts = classpaths.get().flatten()
+        artifacts.forEach { artifact ->
+            val entry = artifact.file.asFile.get()
+            if (!entry.isFile && !entry.isDirectory) throw java.io.FileNotFoundException("Expected a JAR or class directory: $entry")
+        }
         workerExecutor.noIsolation().submit(GenerateStubWorkAction::class.java) {
             classpathFiles.set(
                 artifacts.map {
@@ -84,6 +121,7 @@ abstract class GenerateStubApi : DefaultTask() {
             )
             apiFileName.set(this@GenerateStubApi.apiFileName.get())
             preserveMethodBodies.set(this@GenerateStubApi.preserveMethodBodies.get())
+            reusedPaths.set(this@GenerateStubApi.reusedFiles.get().map(File::getAbsolutePath))
         }
     }
 
@@ -99,6 +137,7 @@ abstract class GenerateStubApi : DefaultTask() {
             val outputDirectory: Property<String>
             val apiFileName: Property<String>
             val preserveMethodBodies: Property<Boolean>
+            val reusedPaths: ListProperty<String>
         }
 
         @OptIn(ExperimentalPathApi::class)
@@ -129,6 +168,7 @@ abstract class GenerateStubApi : DefaultTask() {
                     parameters.excludes.get(),
                     directory.resolve(parameters.apiFileName.get()),
                     parameters.preserveMethodBodies.get(),
+                    parameters.reusedPaths.get().map(::File),
                 )
             } catch (error: Throwable) {
                 directory.deleteRecursively()
@@ -160,8 +200,8 @@ abstract class GenerateStubApi : DefaultTask() {
 
         // Full class bytes can affect output, even with preservation disabled.
         val file: RegularFileProperty
-            @PathSensitive(PathSensitivity.NAME_ONLY)
-            @InputFile
+            @PathSensitive(PathSensitivity.RELATIVE)
+            @InputFiles
             get
 
         fun setComponent(component: ComponentIdentifier) {
@@ -186,6 +226,20 @@ abstract class GenerateStubApi : DefaultTask() {
         }
     }
 }
+
+/** Keep filesystem-dependent selection live across configuration-cache capture and replay. */
+internal abstract class OriginalArchives : ValueSource<List<File>, OriginalArchives.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val groups: ListProperty<List<StubGenerator.ArtifactSpec>>
+        val excludes: ListProperty<String>
+    }
+
+    override fun obtain() = reusableArtifacts(parameters.groups.get(), parameters.excludes.get())
+}
+
+private fun GenerateStubApi.ResolvedArtifact.toSpec() = StubGenerator.ArtifactSpec(
+    file.asFile.get(), componentId.orNull, type.orNull, moduleId.orNull?.toString(), moduleVersion.orNull,
+)
 
 private fun <T> List<T>.chunkedBySizes(sizes: List<Int>): List<List<T>> {
     var offset = 0

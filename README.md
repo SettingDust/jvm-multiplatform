@@ -7,6 +7,8 @@ This fork validates inheritance signatures when generating classpath API stubs. 
 
 `generateStubApi` computes the class intersection from its input classpaths whenever the task executes. Gradle can reuse the complete task output; the generator does not persist individual class results or headers.
 
+For a shared source set, enable `reuseIdenticalArtifacts` and attach the task’s `commonClasspath` to its existing compile classpath. This file collection contains the generated stub and references to original JARs that supply the same classes on every participating target. Do not consume just the stub in this mode: classes supplied by the original JARs are omitted from it. With reuse disabled (the default), the task continues to generate the full intersection.
+
 To resolve fork releases, add the following entry to `pluginManagement.repositories` in `settings.gradle.kts` for plugins, or to your dependency repositories for library artifacts. Keep your existing repositories for other dependencies.
 
 ```kotlin
