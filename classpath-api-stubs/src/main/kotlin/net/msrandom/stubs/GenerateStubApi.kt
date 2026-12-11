@@ -22,10 +22,8 @@ import org.gradle.workers.WorkAction
 import org.gradle.workers.WorkParameters
 import org.gradle.workers.WorkerExecutor
 import java.io.File
-import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import kotlin.io.path.ExperimentalPathApi
-import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteRecursively
 
@@ -126,18 +124,12 @@ abstract class GenerateStubApi : DefaultTask() {
             directory.deleteRecursively()
             directory.createDirectories()
             try {
-                val extras =
-                    StubGenerator.generateStub(
-                        groups,
-                        parameters.excludes.get(),
-                        directory.resolve(parameters.apiFileName.get()),
-                        parameters.preserveMethodBodies.get(),
-                    )
-                for (artifact in extras) {
-                    val target = directory.resolve(artifact.componentId!!.replace(':', '_'))
-                    target.createDirectories()
-                    artifact.file.toPath().copyTo(target.resolve(artifact.file.name), StandardCopyOption.REPLACE_EXISTING)
-                }
+                StubGenerator.generateStub(
+                    groups,
+                    parameters.excludes.get(),
+                    directory.resolve(parameters.apiFileName.get()),
+                    parameters.preserveMethodBodies.get(),
+                )
             } catch (error: Throwable) {
                 directory.deleteRecursively()
                 throw error
@@ -166,7 +158,7 @@ abstract class GenerateStubApi : DefaultTask() {
             @Input
             get
 
-        // Full bytes and the copied filename affect output, even with preservation disabled.
+        // Full class bytes can affect output, even with preservation disabled.
         val file: RegularFileProperty
             @PathSensitive(PathSensitivity.NAME_ONLY)
             @InputFile

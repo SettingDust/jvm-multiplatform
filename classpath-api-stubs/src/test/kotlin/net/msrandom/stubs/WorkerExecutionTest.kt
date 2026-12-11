@@ -68,7 +68,7 @@ class WorkerExecutionTest {
                 if (excluded) {
                     a.componentId.set('org.jetbrains:extra:1')
                     a.type.set(GenerateStubApi.ResolvedArtifact.Type.Module)
-                    // Optional version deliberately absent for the two-input excluded selection.
+                    // Optional version deliberately absent for the two-input exclusion case.
                 }
                 a
             }
@@ -273,11 +273,10 @@ class WorkerExecutionTest {
                 }
             }
         }
-        val copied = File(directory, "out/excluded/org.jetbrains_extra_1/b.jar")
-        assertContentEquals(File(directory, "b.jar").readBytes(), copied.readBytes())
+        assertEquals(listOf("api-stub.jar"), File(directory, "out/excluded").list()!!.toList())
         jar(File(directory, "b.jar"), value = 7)
         assertEquals(TaskOutcome.SUCCESS, runner(directory, "excluded").build().task(":excluded")!!.outcome)
-        assertContentEquals(File(directory, "b.jar").readBytes(), copied.readBytes())
+        assertEquals(listOf("api-stub.jar"), File(directory, "out/excluded").list()!!.toList())
         jar(File(directory, "bad.jar"), corrupt = true)
         assertEquals(TaskOutcome.FAILED, runner(directory, "corrupt").buildAndFail().task(":corrupt")!!.outcome)
         assertFalse(File(directory, "out/corrupt").exists())
@@ -315,7 +314,7 @@ class WorkerExecutionTest {
         assertEquals(TaskOutcome.SUCCESS, runner(directory, "readFailure", "--rerun-tasks").build().task(":readFailure")!!.outcome)
         release(directory)
         println(
-            "VERIFIED semantic outputs, manifest/entries, byte-exact single/precedence, excluded copies/optional versions, cache/body invalidation, failure cleanup/release/rerun; Code matrix covered additionally by PreserveMethodBodiesTest",
+            "VERIFIED semantic outputs, manifest/entries, byte-exact single/precedence, no excluded copies, cache/body invalidation, failure cleanup/release/rerun; Code matrix covered additionally by PreserveMethodBodiesTest",
         )
     }
 }

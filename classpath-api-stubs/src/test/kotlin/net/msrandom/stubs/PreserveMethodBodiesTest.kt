@@ -247,16 +247,10 @@ class PreserveMethodBodiesTest {
         assertBodies(directory, "pair", true)
         jar(File(directory, "extra.jar"), value = 9)
         assertEquals(TaskOutcome.SUCCESS, run(directory, "excluded").task(":excluded")!!.outcome)
-        assertContentEquals(
-            File(directory, "extra.jar").readBytes(),
-            File(directory, "out/excluded/org.jetbrains_extra_1/extra.jar").readBytes(),
-        )
+        assertEquals(listOf("api-stub.jar"), File(directory, "out/excluded").list()!!.toList())
         File(directory, "out/excluded").deleteRecursively()
         assertEquals(TaskOutcome.FROM_CACHE, run(directory, "excluded").task(":excluded")!!.outcome)
-        assertContentEquals(
-            File(directory, "extra.jar").readBytes(),
-            File(directory, "out/excluded/org.jetbrains_extra_1/extra.jar").readBytes(),
-        )
+        assertEquals(listOf("api-stub.jar"), File(directory, "out/excluded").list()!!.toList())
 
         for (variation in listOf("missing", "annotation", "unknown")) {
             jar(

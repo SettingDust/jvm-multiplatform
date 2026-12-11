@@ -44,7 +44,7 @@ object StubGenerator {
         extraExcludes: List<String>,
         output: Path,
         preserveMethodBodies: Boolean = false,
-    ): List<ArtifactSpec> {
+    ) {
         val loaders = mutableListOf<ClasspathLoader>()
         try {
             for (artifacts in classpaths) {
@@ -83,16 +83,6 @@ object StubGenerator {
                         target.parent?.createDirectories()
                         target.writeBytes(bytes)
                     }
-                }
-            }
-
-            return loaders.map { it.intersectionExcluded }.reduce { a, b ->
-                val artifactsA = a.groupBy { it.moduleId }
-                val artifactsB = b.groupBy { it.moduleId }
-                artifactsA.keys.intersect(artifactsB.keys).flatMap { id ->
-                    val relevantA = artifactsA[id] ?: return@flatMap emptyList()
-                    val relevantB = artifactsB[id] ?: return@flatMap emptyList()
-                    listOf(relevantA, relevantB).minBy { it[0].moduleVersion ?: "" }
                 }
             }
         } finally {
