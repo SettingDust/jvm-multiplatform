@@ -1,0 +1,93 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "net.msrandom",
+    "module": "classpath-api-stubs",
+    "version": "0.1.4+terrarium.0.1.12",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.8.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 11,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "classpath-api-stubs-0.1.4+terrarium.0.1.12.jar",
+          "url": "classpath-api-stubs-0.1.4+terrarium.0.1.12.jar",
+          "size": 121344,
+          "sha512": "a460c4c17c68eb33071245e5c3e45858e88c7ddf32cdc1c58e1267771814aef17cff015551f03514714acf0ef88b96dc0f5806796a120908e871e7153e567af7",
+          "sha256": "3660356f376c9d9b8c6aaf6862cd6e1001fd33e442b2cf987a92668eb374e9fa",
+          "sha1": "14f0b5899d8b5f003e2f2a6bbfc74a282d809073",
+          "md5": "beb22654ce6aa0509581f262dc4e220f"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 11,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.ow2.asm",
+          "module": "asm-tree",
+          "version": {
+            "requires": "9.7.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "classpath-api-stubs-0.1.4+terrarium.0.1.12.jar",
+          "url": "classpath-api-stubs-0.1.4+terrarium.0.1.12.jar",
+          "size": 121344,
+          "sha512": "a460c4c17c68eb33071245e5c3e45858e88c7ddf32cdc1c58e1267771814aef17cff015551f03514714acf0ef88b96dc0f5806796a120908e871e7153e567af7",
+          "sha256": "3660356f376c9d9b8c6aaf6862cd6e1001fd33e442b2cf987a92668eb374e9fa",
+          "sha1": "14f0b5899d8b5f003e2f2a6bbfc74a282d809073",
+          "md5": "beb22654ce6aa0509581f262dc4e220f"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "classpath-api-stubs-0.1.4+terrarium.0.1.12-sources.jar",
+          "url": "classpath-api-stubs-0.1.4+terrarium.0.1.12-sources.jar",
+          "size": 18253,
+          "sha512": "0af32cbaa08d8c74d0b11dc460063313f42b36f284d3c86ea3ae9555dfa412bc3ddb63e80727ef0b8d2d304a5bba5e6522a706fa110add22209cc6515505a8d6",
+          "sha256": "38d931a72a2d4dad0654235b283449fc036e9ee93415a38f84bfff07f0c27ba3",
+          "sha1": "2f60dbd22b5ee576b749e7ca212f3e7563b1c401",
+          "md5": "5ec6adfad80e8ff8d23d234dd48b2167"
+        }
+      ]
+    }
+  ]
+}
