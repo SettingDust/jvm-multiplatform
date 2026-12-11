@@ -39,8 +39,6 @@ repositories {
 }
 
 dependencies {
-    implementation("com.dynatrace.hash4j:hash4j:0.31.0")
-    implementation("org.apache.commons:commons-compress:1.28.0")
     implementation(group = "org.ow2.asm", name = "asm-tree", version = "9.7.1")
     // implementation(group = "org.jetbrains.kotlin", name = "kotlin-metadata-jvm", version = "2.1.0")
 

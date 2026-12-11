@@ -104,7 +104,6 @@ class ClasspathApiStubsPluginTest {
                     artifact.file.set(layout.projectDirectory.file(name))
                     [artifact]
                 })
-                classCache.set(layout.projectDirectory.dir('class-cache'))
                 excludes.set([])
                 outputDirectory.set(layout.projectDirectory.dir('generated'))
                 doFirst {
@@ -154,10 +153,8 @@ class ClasspathApiStubsPluginTest {
                     .toSet(),
             )
         }
-        assertContains(result.output, "Stub class cache hits 0/1 (0.0%)")
-        val warm = runner.withArguments(arguments + "--rerun-tasks").build()
-        assertEquals(TaskOutcome.SUCCESS, warm.task(":generateStubApi")?.outcome, warm.output)
-        assertContains(warm.output, "Stub class cache hits 1/1 (100.0%)")
+        val unchanged = runner.build()
+        assertEquals(TaskOutcome.UP_TO_DATE, unchanged.task(":generateStubApi")?.outcome, unchanged.output)
         val common = commonClass(output)
         assertEquals(V1_8, common.version)
         assertEquals(listOf("common" to "()I"), common.methods.map { it.name to it.desc })
