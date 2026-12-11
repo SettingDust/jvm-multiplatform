@@ -5,6 +5,8 @@
 
 This fork validates inheritance signatures when generating classpath API stubs. It also adapts the Kotlin class-extension and actual-stub compiler plugins to Kotlin 2.4.10, including preservation of actual matching.
 
+`generateStubApi` computes the class intersection from its input classpaths whenever the task executes. Gradle can reuse the complete task output; the generator does not persist individual class results or headers.
+
 To resolve fork releases, add the following entry to `pluginManagement.repositories` in `settings.gradle.kts` for plugins, or to your dependency repositories for library artifacts. Keep your existing repositories for other dependencies.
 
 ```kotlin
