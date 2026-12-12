@@ -79,6 +79,60 @@ internal object SignatureIntersector {
         }
     }
 
+    private fun commonTypeParameters(signatures: List<ClassSignature>): List<FormalTypeParameter>? {
+        val first = signatures.first()
+        return first.typeParameters.takeIf {
+            signatures.drop(1).all { other ->
+                if (first.typeParameters.size != other.typeParameters.size) return@all false
+                val variables = first.typeParameters.mapIndexed { index, parameter ->
+                    parameter.name to other.typeParameters[index].name
+                }.toMap()
+                first.typeParameters.indices.all { index ->
+                    val left = first.typeParameters[index]
+                    val right = other.typeParameters[index]
+                    left.classBound != null == (right.classBound != null) &&
+                        (left.classBound == null || sameType(left.classBound, right.classBound!!, variables)) &&
+                        left.interfaceBounds.size == right.interfaceBounds.size &&
+                        left.interfaceBounds.zip(right.interfaceBounds).all { (a, b) -> sameType(a, b, variables) }
+                }
+            }
+        }
+    }
+
+    private fun TypeSignature.Reference.Class.internalName(): String =
+        base.name + innerClasses.joinToString(separator = "$") { it.name }
+
+    fun intersectClassSignatures(
+        signatures: List<String?>,
+        superName: String,
+        interfaces: List<String>,
+    ): String? {
+        if (signatures.isEmpty() || signatures.any { it == null }) return null
+        val parsed = runCatching { signatures.map { parseClassSignature(it!!) } }.getOrNull() ?: return null
+        val typeParameters = commonTypeParameters(parsed) ?: return null
+        val first = parsed.first()
+        val variableMaps = parsed.drop(1).map { other ->
+            first.typeParameters.mapIndexed { index, parameter -> parameter.name to other.typeParameters[index].name }.toMap()
+        }
+        val superclass = first.superClass.takeIf { candidate ->
+            candidate.internalName() == superName && parsed.drop(1).indices.all { index ->
+                val other = parsed[index + 1].superClass
+                other.internalName() == superName && sameType(candidate, other, variableMaps[index])
+            }
+        } ?: TypeSignature.Reference.Class(ClassNameSegment(superName))
+        val commonInterfaces = interfaces.map { name ->
+            val candidates = parsed.map { signature ->
+                signature.superInterfaces.firstOrNull { it.internalName() == name }
+            }
+            val firstCandidate = candidates.firstOrNull()
+            if (firstCandidate != null && candidates.all { it != null } && candidates.drop(1).indices.all { index ->
+                    sameType(firstCandidate, candidates[index + 1]!!, variableMaps[index])
+                }
+            ) firstCandidate else TypeSignature.Reference.Class(ClassNameSegment(name))
+        }
+        return write(ClassSignature(typeParameters, superclass, commonInterfaces))
+    }
+
     private fun sameMethod(
         a: MethodSignature,
         b: MethodSignature,

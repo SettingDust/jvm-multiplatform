@@ -87,4 +87,34 @@ class SignatureIntersectionTest {
             ),
         )
     }
+
+    @Test
+    fun `class type parameters survive target-only interfaces`() {
+        val fabric = "<T:Lnet/minecraft/world/level/block/entity/BlockEntity;S:Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;>Ljava/lang/Object;"
+        val neoForge = "<T:Lnet/minecraft/world/level/block/entity/BlockEntity;S:Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;>Ljava/lang/Object;Lnet/neoforged/neoforge/client/extensions/IBlockEntityRendererExtension<TT;>;"
+        val common = SignatureIntersector.intersectClassSignatures(
+            listOf(fabric, neoForge),
+            "java/lang/Object",
+            emptyList(),
+        )
+        assertEquals(fabric, common)
+        assertEquals(
+            "()TS;",
+            SignatureIntersector.validMember(
+                "()TS;",
+                "()Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;",
+                common,
+                true,
+            ),
+        )
+        assertEquals(
+            "(TT;TS;)V",
+            SignatureIntersector.validMember(
+                "(TT;TS;)V",
+                "(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;)V",
+                common,
+                true,
+            ),
+        )
+    }
 }

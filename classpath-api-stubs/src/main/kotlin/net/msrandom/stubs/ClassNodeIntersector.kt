@@ -176,14 +176,16 @@ object ClassNodeIntersector {
                 }.toList()
         node.signature =
             validClassSignature(
-                SignatureIntersector.intersectClassSignatures(nodes.map { it.signature }),
+                SignatureIntersector.intersectClassSignatures(
+                    nodes.map { it.signature },
+                    node.superName!!,
+                    node.interfaces,
+                ),
                 node.superName!!,
                 node.interfaces,
             )
 
-        val memberClassSignature = node.signature.takeIf {
-            nodes.map { runCatching { parseClassSignature(it.signature).typeParameters }.getOrNull() }.distinct().size == 1
-        }
+        val memberClassSignature = node.signature
 
         node.innerClasses =
             first.innerClasses.mapNotNull { innerClass ->

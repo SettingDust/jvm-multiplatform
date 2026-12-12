@@ -195,7 +195,7 @@ class InheritanceGenerationTest {
         for (order in permutations(listOf(inputs[0], unrelated))) {
             val node = read(generate(order, "unrelated-out.jar"))
             assertTrue(node.interfaces.isEmpty())
-            assertNull(node.signature)
+            assertEquals("<T:Ljava/lang/Object;>Ljava/lang/Object;", node.signature)
             checkSignatures(node)
         }
         consumers(generic!!, true)
