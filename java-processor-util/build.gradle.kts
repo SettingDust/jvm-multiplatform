@@ -1,10 +1,8 @@
 import org.gradle.internal.jvm.Jvm
-import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     kotlin("jvm")
-    id("com.google.devtools.ksp")
     `java-library`
     `maven-publish`
 }
@@ -23,7 +21,7 @@ kotlin {
 }
 
 // Setup Java 11 for Java 11+ support
-val java11: SourceSet by sourceSets.creating {
+val java11 = sourceSets.create("java11") {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
 }
@@ -32,10 +30,6 @@ val java11: SourceSet by sourceSets.creating {
 private fun <T> uncheckedNull() = null as T
 
 dependencies {
-    ksp(group = "dev.zacsweers.autoservice", name = "auto-service-ksp", version = "1.2.0")
-
-    java11.compileOnlyConfigurationName(compileOnly(group = "com.google.auto.service", name = "auto-service-annotations", version = "1.1.1"))
-
     val java8Launcher = javaToolchains.launcherFor {
         languageVersion.set(JavaLanguageVersion.of(8))
     }
@@ -52,35 +46,18 @@ dependencies {
     compileOnlyApi(files(jvm8.map(Jvm::getToolsJar)))
 }
 
-java {
-    registerFeature(java11.name) {
-        capability(group.toString(), name, version.toString())
-
-        usingSourceSet(java11)
-
-        withSourcesJar()
+// Select javac internals by the compiler JVM, independently of --release and Gradle metadata.
+tasks.jar {
+    manifest.attributes("Multi-Release" to "true")
+    into("META-INF/versions/11") {
+        from(java11.output)
+        exclude("META-INF/**")
     }
 }
 
-configurations.named(java11.apiElementsConfigurationName) {
-    attributes {
-        attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.STANDARD_JVM))
-        attribute(KotlinPlatformType.attribute, KotlinPlatformType.jvm)
-        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 11)
-    }
-}
-
-configurations.named(java11.runtimeElementsConfigurationName) {
-    attributes {
-        attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.STANDARD_JVM))
-        attribute(KotlinPlatformType.attribute, KotlinPlatformType.jvm)
-        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 11)
-    }
-}
-
-configurations.named(java11.sourcesElementsConfigurationName) {
-    attributes {
-        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 11)
+tasks.named<Jar>("sourcesJar") {
+    into("META-INF/versions/11") {
+        from(java11.allSource)
     }
 }
 
@@ -96,9 +73,23 @@ tasks.named<KotlinCompile>(java11.getCompileTaskName("kotlin")) {
     })
 }
 
-artifacts {
-    add(java11.apiElementsConfigurationName, tasks.jar)
-    add(java11.runtimeElementsConfigurationName, tasks.jar)
+// Stage the packaged processor path for the standalone Gradle fixture in src/test/gradle.
+val regressionProcessors = configurations.create("regressionProcessors") {
+    isCanBeConsumed = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+    }
+}
+
+dependencies {
+    regressionProcessors(projects.javaClassExtensionsProcessor)
+    regressionProcessors(projects.javaExpectActualProcessor)
+}
+
+tasks.register<Sync>("prepareProcessorRegression") {
+    from(regressionProcessors)
+    into(layout.buildDirectory.dir("regressionProcessors"))
 }
 
 publishing {
