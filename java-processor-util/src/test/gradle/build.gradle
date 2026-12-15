@@ -1,0 +1,24 @@
+// From the repository root, with JAVA_HOME pointing to JBR 25:
+// ./gradlew :java-processor-util:prepareProcessorRegression
+// gradle -p java-processor-util/src/test/gradle clean check  (Gradle 9.5.1)
+plugins { id 'java' }
+
+def processors = fileTree('../../../build/regressionProcessors') { include '*.jar' }
+def probe = sourceSets.create("probe")
+
+[17, 21].each { target ->
+    ['plain', 'extensions', 'expectActual'].each { scenario ->
+        def compile = tasks.register("compile${scenario.capitalize()}${target}", JavaCompile) {
+            source 'common', scenario
+            classpath = processors.filter { it.name.contains("-annotations-") }
+            options.annotationProcessorPath = processors + probe.output
+            options.release = target
+            destinationDirectory = layout.buildDirectory.dir("classes/${scenario}${target}")
+        }
+        def run = tasks.register("verify${scenario.capitalize()}${target}", JavaExec) {
+            classpath = files(compile.flatMap { it.destinationDirectory })
+            mainClass = 'sample.Verify'
+        }
+        check.dependsOn(run)
+    }
+}
